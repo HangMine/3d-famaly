@@ -1,0 +1,13 @@
+*
+!package.json
+!package-lock.json
+!web/
+!web/**
+!public/
+!public/**
+!index.html
+!vite.config.mjs
+!requirements.txt
+!server/
+!server/**
+**/__pycache__/

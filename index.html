@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#243e35" />
+    <title>家庭花谷</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='27' font-size='29'%3E🌼%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/web/style.css" />
+    <script type="module" src="/web/main.js"></script>
+  </head>
+  <body>
+    <div id="landscape">
+      <canvas id="valley" aria-label="可自由飞行的三维花谷"></canvas>
+      <div id="labels"></div>
+    </div>
+    <header class="top">
+      <a href="/" class="brand" data-route
+        ><span class="flower" aria-hidden="true">✿</span>家庭花谷</a
+      >
+      <button class="family-btn" id="account" type="button">进入我家</button>
+    </header>
+    <main id="home">
+      <section class="arrival">
+        <p class="place"><span aria-hidden="true">⌾</span> 春日草地</p>
+        <h1 id="valley-title">家庭花谷</h1>
+        <div class="actions">
+          <button id="fly" class="solid">
+            开始飞行 <span aria-hidden="true">↗</span>
+          </button>
+          <a href="/record" data-route class="pill glass">＋ 记一件事</a>
+        </div>
+      </section>
+      <section id="flight-hud" hidden>
+        <button id="stop-fly" class="glass">结束飞行</button
+        ><span id="location"></span>
+        <button id="nearby" class="solid" hidden></button>
+      </section>
+      <div id="touch" hidden aria-label="飞行方向">
+        <button data-key="ArrowLeft" aria-label="向左转">↶</button
+        ><button data-key="ArrowUp" aria-label="前进">↑</button>
+        <button data-key="ArrowRight" aria-label="向右转">↷</button
+        ><button data-key="KeyE">升高</button
+        ><button data-key="KeyQ">降低</button>
+      </div>
+      <p id="controls" hidden>↑ 前进　← → 转向　E 升高　Q 降低　空格 交互</p>
+    </main>
+    <aside id="panel" hidden aria-labelledby="panel-title">
+      <div class="panel-head">
+        <span class="panel-flower" aria-hidden="true">✿</span>
+        <a href="/" class="back" data-route>回到草地 ↗</a>
+      </div>
+      <h1 id="panel-title"></h1>
+      <section id="content"></section>
+      <form id="record-form" hidden>
+        <label class="choose" for="record-files"
+          ><span class="plus" aria-hidden="true">＋</span
+          ><strong>选择照片或视频</strong><small>可一次多选</small>
+          <input
+            id="record-files"
+            type="file"
+            multiple
+            accept="image/*,video/mp4,video/quicktime,video/webm"
+        /></label>
+        <div id="selected-files" class="file-list"></div>
+        <label
+          >当时发生了什么<textarea
+            name="note"
+            maxlength="20000"
+            rows="3"
+            placeholder="写下当时的一句话（选填）"
+          ></textarea>
+        </label>
+        <div class="pair">
+          <label>日期<input name="occurred" type="date" /></label
+          ><label
+            >人物<input name="person" maxlength="100" placeholder="选填"
+          /></label>
+        </div>
+        <label
+          >关联物品<select name="asset_id">
+            <option value="">暂不关联</option>
+          </select></label
+        >
+        <fieldset>
+          <legend>谁能看见</legend>
+          <label
+            ><input
+              type="radio"
+              name="visibility"
+              value="private"
+              checked
+            />自己留着</label
+          ><label
+            ><input
+              type="radio"
+              name="visibility"
+              value="family"
+            />放进家庭花谷</label
+          >
+        </fieldset>
+        <button class="solid" type="submit">保存趣忆</button
+        ><output class="form-status" aria-live="polite"></output>
+      </form>
+    </aside>
+    <nav class="dock" aria-label="花谷地图">
+      <a href="/" data-route><span aria-hidden="true">✿</span>草地</a
+      ><a href="/cottage" data-route
+        ><span aria-hidden="true">⌂</span>趣忆小屋</a
+      >
+      <a href="/workshop" data-route
+        ><span aria-hidden="true">◇</span>造物工坊</a
+      ><a href="/search" data-route><span aria-hidden="true">⌕</span>找回忆</a>
+    </nav>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <h2 id="dialog-title"></h2>
+        <button id="dialog-close" class="icon" aria-label="关闭">×</button>
+      </div>
+      <div id="dialog-body"></div>
+    </dialog>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>

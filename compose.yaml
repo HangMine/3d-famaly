@@ -1,0 +1,14 @@
+services:
+  valley:
+    build: .
+    ports:
+      - "127.0.0.1:4386:4386"
+    volumes:
+      - family-data:/data
+      - visual-models:/models
+    environment:
+      VALLEY_HTTPS: ${VALLEY_HTTPS:-0}
+    restart: unless-stopped
+volumes:
+  family-data:
+  visual-models:
