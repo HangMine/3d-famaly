@@ -10,6 +10,28 @@
   --muted: #617164;
   --ochre: #cc8a47;
 }
+.photo-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.photo-choices button {
+  border: 2px solid var(--rule);
+  border-radius: 12px;
+  padding: 4px;
+  background: var(--paper);
+}
+.photo-choices img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4/3;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.photo-choices button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 * {
   box-sizing: border-box;
 }
@@ -73,6 +95,15 @@ select:focus-visible {
     transparent 62%,
     rgba(29, 52, 36, 0.38)
   );
+}
+html:is([data-page="/record"], [data-page="/cottage"]) #landscape {
+  background-image: url(/world/cottage.webp);
+}
+html[data-page="/workshop"] #landscape {
+  background-image: url(/world/workshop.webp);
+}
+html[data-page] #landscape:has(#valley.ready) {
+  background-image: none;
 }
 #valley {
   display: block;

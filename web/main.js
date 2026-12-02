@@ -10,6 +10,7 @@ import {
   bindSubmit,
   storyCard,
 } from "./ui.js";
+import { startPhotoGame } from "./photo-game.js";
 
 let actor = null,
   assets = [],
@@ -18,12 +19,20 @@ let actor = null,
   worldPromise,
   flying = false,
   pageVersion = 0,
-  familyVersion = 0;
-let currentStory = null,
-  activeAsset = null,
-  searchTerm = "",
-  lastResults = [],
+  familyRefresh;
+let searchTerm = "",
   retrySave = cryptoId();
+const seenThisVisit = new Map();
+function seenKey(member, asset) {
+  return ["valley-story", member.id, member.mode, asset.id].join("/");
+}
+function lastSeen(key) {
+  try {
+    return localStorage.getItem(key) || seenThisVisit.get(key);
+  } catch {
+    return seenThisVisit.get(key);
+  }
+}
 const record = $("#record-form"),
   content = $("#content");
 const routes = {
@@ -66,27 +75,69 @@ function selectAssets(selected = "") {
       .join("")
   );
 }
-async function refreshFamily() {
-  const version = ++familyVersion;
-  const member = await api("/session");
-  const [objects, photos] = member
-    ? await Promise.all([api("/assets"), api("/meadow")])
-    : [[], []];
-  if (version !== familyVersion) return;
-  actor = member;
-  assets = objects;
-  pins = photos;
-  $("#account").textContent = actor
-    ? actor.mode === "child"
-      ? "孩子在玩"
-      : actor.name + " · 家庭"
-    : "进入我家";
-  $("#valley-title").textContent = actor?.family || "家庭花谷";
-  const selected = record.elements.asset_id.value;
-  record.elements.asset_id.innerHTML = selectAssets(selected);
-  await world?.sync(assets, pins);
+function refreshFamily() {
+  const pending = api("/scene").then(async (snapshot) => {
+    if (familyRefresh !== pending) return familyRefresh;
+    actor = snapshot.member;
+    assets = snapshot.assets;
+    pins = snapshot.meadow;
+    for (const a of assets)
+      a.unseen = Boolean(
+        a.latest_story && lastSeen(seenKey(actor, a)) !== a.latest_story,
+      );
+    $("#account").textContent = actor
+      ? actor.mode === "child"
+        ? "孩子在玩"
+        : actor.name + " · 家庭"
+      : "进入我家";
+    $("#valley-title").textContent = actor?.family || "家庭花谷";
+    const selected = record.elements.asset_id.value;
+    record.elements.asset_id.innerHTML = selectAssets(selected);
+    await world?.sync(assets, pins);
+  });
+  familyRefresh = pending;
+  return pending;
 }
 const initial = refreshFamily().catch((e) => notice(e.message));
+let checkingScene = false;
+async function checkScene(onReturn = false) {
+  if (
+    document.hidden ||
+    checkingScene ||
+    (!onReturn && (!actor || !["/", "/workshop"].includes(location.pathname)))
+  )
+    return;
+  checkingScene = true;
+  try {
+    const before = JSON.stringify(assets);
+    const previousUser = actor?.id,
+      previousMode = actor?.mode;
+    await refreshFamily();
+    if (previousUser !== actor?.id || previousMode !== actor?.mode) {
+      closeModal();
+      searchTerm = "";
+      if (previousUser && previousUser !== actor?.id) {
+        record.reset();
+        record.elements.occurred.value = day();
+        $("#selected-files").replaceChildren();
+        retrySave = cryptoId();
+      }
+      void render();
+    } else if (
+      before !== JSON.stringify(assets) &&
+      location.pathname === "/workshop" &&
+      !$("#dialog").open
+    )
+      workshop();
+  } catch {
+    // Keep the current flight usable offline and retry on the next foreground check.
+  } finally {
+    checkingScene = false;
+  }
+}
+setInterval(checkScene, 12000);
+document.addEventListener("visibilitychange", () => checkScene(true));
+window.addEventListener("focus", () => checkScene(true));
 function go(path, push = true) {
   if (push && location.pathname !== path) history.pushState(null, "", path);
   else if (!push && location.pathname !== path)
@@ -213,6 +264,8 @@ async function openWorld() {
       });
       await world.sync(assets, pins);
       world.setActive(location.pathname === "/");
+      const place = station(location.pathname);
+      if (place) world.jump(place);
       if (flying) world.fly(true);
       return world;
     })
@@ -243,11 +296,17 @@ async function fly(asset = null) {
 }
 act($("#fly"), () => fly());
 act($("#stop-fly"), () => setFlight(false));
+function station(path) {
+  if (path === "/workshop") return "workshop";
+  if (path === "/record" || path === "/cottage") return "cottage";
+  return "";
+}
 async function render() {
   const version = ++pageVersion,
     path = location.pathname,
     home = path === "/";
   document.title = (routes[path] ? routes[path] + " · " : "") + "家庭花谷";
+  document.documentElement.dataset.page = path;
   $("#home").hidden = !home;
   $("#panel").hidden = home;
   $("#labels").hidden = !home;
@@ -269,8 +328,9 @@ async function render() {
     return;
   }
   setFlight(false);
+  const place = station(path);
+  if (place) world?.jump(place);
   if (path === "/record") {
-    world?.jump("cottage");
     return;
   }
   if (path === "/invite") {
@@ -296,12 +356,10 @@ async function render() {
       return;
     }
     if (path === "/cottage") {
-      world?.jump("cottage");
       await cottage(version);
       return;
     }
     if (path === "/workshop") {
-      world?.jump("workshop");
       workshop();
       return;
     }
@@ -376,7 +434,6 @@ function familyPage() {
     await api("/child", "POST");
     await refreshFamily();
     searchTerm = "";
-    lastResults = [];
     go("/");
     notice("已进入孩子模式");
   });
@@ -386,9 +443,6 @@ function familyPage() {
     record.reset();
     $("#selected-files").replaceChildren();
     record.elements.occurred.value = day();
-    currentStory = null;
-    activeAsset = null;
-    lastResults = [];
     searchTerm = "";
     await refreshFamily();
     go("/");
@@ -398,7 +452,14 @@ async function cottage(version) {
   content.innerHTML =
     '<div class="row-head"><span>' +
     esc(actor.family) +
-    '</span><a class="solid" data-route href="/record">＋ 记一件事</a></div><div class="list" id="stories"></div><button class="text-btn" id="more" hidden>查看更多</button>';
+    '</span><a class="solid" data-route href="/record">＋ 记一件事</a></div>' +
+    (pins.length
+      ? '<button id="open-meadow" class="secondary">草地照片架 · ' +
+        pins.length +
+        "</button>"
+      : "") +
+    '<div class="list" id="stories"></div><button class="text-btn" id="more" hidden>查看更多</button>';
+  act($("#open-meadow"), showMeadow);
   let offset = 0;
   async function page() {
     const data = await api("/stories?offset=" + offset);
@@ -472,7 +533,6 @@ function addAsset() {
 async function showAsset(id) {
   const a = assets.find((x) => x.id === id);
   if (!a) return;
-  activeAsset = id;
   const data = await api("/stories?asset=" + encodeURIComponent(id));
   const cover = a.media.find((m) => m.thumb),
     model = a.media.find((m) => m.kind === "model");
@@ -489,6 +549,11 @@ async function showAsset(id) {
       '<div class="actions">' +
       (model ? '<button class="secondary" id="rotate">转动模型</button>' : "") +
       (a.ride ? '<button class="solid" id="ride">骑着它飞</button>' : "") +
+      (a.unseen
+        ? '<button class="secondary" data-story="' +
+          esc(a.latest_story) +
+          '">看新故事</button>'
+        : "") +
       '<button class="secondary" id="attach">记下它的故事</button></div><h3>它的故事</h3>' +
       (data.items.map(storyCard).join("") ||
         '<p class="subtle">关联这件物品的趣忆会出现在这里。</p>'),
@@ -518,7 +583,18 @@ async function showAsset(id) {
 }
 async function openStory(id, match) {
   const s = await api("/stories/" + encodeURIComponent(id));
-  currentStory = s.id;
+  const object = assets.find((a) => a.id === s.asset_id);
+  if (object && object.latest_story === s.id && actor) {
+    const key = seenKey(actor, object);
+    seenThisVisit.set(key, s.id);
+    try {
+      localStorage.setItem(key, s.id);
+    } catch {
+      /* Session memory covers private browsing. */
+    }
+    object.unseen = false;
+    void world?.sync(assets, pins);
+  }
   const where = s.asset ? " · " + esc(s.asset) : "";
   modal(
     s.occurred || "家庭趣忆",
@@ -618,22 +694,24 @@ function showMeadow() {
   modal(
     "草地照片架",
     pins.length
-      ? pins
-          .map(
-            (p) =>
-              '<button class="item" data-story="' +
-              esc(p.story_id) +
-              '" data-match="' +
-              esc(p.id) +
-              '"><img src="' +
-              mediaURL(p.id, true) +
-              '" alt=""><strong>' +
-              esc(p.note || p.name) +
-              "</strong></button>",
-          )
-          .join("")
+      ? '<button id="photo-game" class="solid">给家人出题</button>' +
+          pins
+            .map(
+              (p) =>
+                '<button class="item" data-story="' +
+                esc(p.story_id) +
+                '" data-match="' +
+                esc(p.id) +
+                '"><img src="' +
+                mediaURL(p.id, true) +
+                '" alt=""><strong>' +
+                esc(p.note || p.name) +
+                "</strong></button>",
+            )
+            .join("")
       : '<p>打开家人共享的一条趣忆，选一张照片，点「摆到草地」。</p><a href="/cottage" data-route class="solid">去趣忆小屋</a>',
   );
+  act($("#photo-game"), () => startPhotoGame(pins, openStory));
 }
 function searchPage() {
   content.innerHTML =
@@ -649,7 +727,6 @@ async function doSearch(version) {
   const key = searchTerm;
   const result = await api("/search?q=" + encodeURIComponent(key));
   if (version !== pageVersion || key !== searchTerm) return;
-  lastResults = result.items;
   $("#search-results").innerHTML =
     '<p class="subtle">' +
     result.items.length +

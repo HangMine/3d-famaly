@@ -44,6 +44,15 @@ def initialize():
         db.executescript(
             (Path(__file__).with_name("schema.sql")).read_text(encoding="utf8")
         )
+        db.execute("BEGIN IMMEDIATE")
+        if "shared_at" not in {
+            row["name"] for row in db.execute("PRAGMA table_info(stories)")
+        }:
+            db.execute("ALTER TABLE stories ADD COLUMN shared_at INTEGER")
+            db.execute("UPDATE stories SET shared_at=created WHERE visibility='family'")
+        db.execute(
+            "CREATE INDEX IF NOT EXISTS shared_asset_stories ON stories(asset_id,shared_at DESC) WHERE visibility='family'"
+        )
 
 
 def visible(actor, alias="s"):

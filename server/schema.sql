@@ -23,7 +23,7 @@ CREATE TABLE IF NOT EXISTS stories (
     owner_id TEXT NOT NULL REFERENCES parents, note TEXT NOT NULL, person TEXT NOT NULL,
     occurred TEXT NOT NULL, visibility TEXT NOT NULL CHECK (visibility IN ('private','family')),
     asset_id TEXT REFERENCES assets, created INTEGER NOT NULL,
-    legacy_id TEXT, request_id TEXT, UNIQUE(owner_id, legacy_id), UNIQUE(owner_id, request_id)
+    legacy_id TEXT, request_id TEXT, shared_at INTEGER, UNIQUE(owner_id, legacy_id), UNIQUE(owner_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS stories_library ON stories(family_id, occurred DESC, created DESC);
 CREATE TABLE IF NOT EXISTS media (

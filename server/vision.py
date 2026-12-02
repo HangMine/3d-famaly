@@ -14,7 +14,6 @@ from .media import frame, probe
 MODEL = "OFA-Sys/chinese-clip-vit-base-patch16"
 REVISION = "36e679e65c2a2fead755ae21162091293ad37834"
 lock = threading.RLock()
-ready = threading.Event()
 wake = threading.Event()
 log = logging.getLogger("uvicorn.error")
 
@@ -97,7 +96,6 @@ def index_one(item):
             [(item["id"], i, v.tobytes()) for i, v in enumerate(values)],
         )
         db.execute("UPDATE media SET index_state='ready' WHERE id=?", (item["id"],))
-    ready.set()
 
 
 def worker(stop):

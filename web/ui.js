@@ -57,6 +57,7 @@ export function closeModal() {
 }
 $("#dialog-close").onclick = closeModal;
 $("#dialog").addEventListener("close", () => {
+  if ($("#dialog").open) return;
   cleanup?.();
   cleanup = undefined;
   $("#dialog-body").replaceChildren();

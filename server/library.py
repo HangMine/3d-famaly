@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from . import vision
-from .auth import parent, who
+from .auth import current_session, parent, who
 from .db import FILES, connect, now, uid, visible
 from .media import staged
 
@@ -127,8 +127,8 @@ def create_story(
                 return {"id": existing[0]}
             story = uid()
             db.execute(
-                """INSERT INTO stories(id,family_id,owner_id,note,person,occurred,visibility,asset_id,created,request_id)
-                VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                """INSERT INTO stories(id,family_id,owner_id,note,person,occurred,visibility,asset_id,created,request_id,shared_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     story,
                     actor["family_id"],
@@ -140,6 +140,7 @@ def create_story(
                     owned_asset(db, asset_id, actor),
                     now(),
                     request_id,
+                    now() if visibility == "family" else None,
                 ),
             )
             for i, item in enumerate(items):
@@ -175,7 +176,8 @@ def edit_story(story_id: str, data: StoryEdit, actor=Depends(parent)):
         ):
             raise HTTPException(422, "请写下一句话")
         updated = db.execute(
-            """UPDATE stories SET note=?,person=?,occurred=?,visibility=?,asset_id=?
+            """UPDATE stories SET note=?,person=?,occurred=?,visibility=?,asset_id=?,
+                shared_at=CASE WHEN ?='private' THEN NULL WHEN visibility='private' OR asset_id IS NOT ? THEN ? ELSE shared_at END
             WHERE id=? AND owner_id=? AND family_id=?""",
             (
                 data.note.strip(),
@@ -183,6 +185,9 @@ def edit_story(story_id: str, data: StoryEdit, actor=Depends(parent)):
                 day,
                 data.visibility,
                 owned_asset(db, data.asset_id, actor),
+                data.visibility,
+                data.asset_id or None,
+                now(),
                 story_id,
                 actor["id"],
                 actor["family_id"],
@@ -210,14 +215,21 @@ def story_detail(story_id: str, actor=Depends(who)):
         return with_media(db, [row], "story_id")[0]
 
 
+def family_assets(db, family):
+    rows = db.execute(
+        """SELECT a.id,a.name,a.ride,
+        (SELECT s.id FROM stories s WHERE s.asset_id=a.id AND s.family_id=a.family_id AND s.visibility='family'
+         ORDER BY s.shared_at DESC,s.rowid DESC LIMIT 1) latest_story
+        FROM assets a WHERE a.family_id=? ORDER BY a.rowid""",
+        (family,),
+    )
+    return with_media(db, rows, "asset_id")
+
+
 @router.get("/assets")
 def assets(actor=Depends(who)):
     with connect() as db:
-        rows = db.execute(
-            "SELECT id,name,ride FROM assets WHERE family_id=? ORDER BY rowid",
-            (actor["family_id"],),
-        )
-        return with_media(db, rows, "asset_id")
+        return family_assets(db, actor["family_id"])
 
 
 @router.post("/assets", status_code=201)
@@ -278,18 +290,35 @@ def media_file(
     )
 
 
+def family_meadow(db, family):
+    return [
+        dict(r)
+        for r in db.execute(
+            """SELECT m.id,m.story_id,m.name,s.note FROM meadow p
+            JOIN media m ON m.id=p.media_id JOIN stories s ON s.id=m.story_id
+            WHERE s.family_id=? AND s.visibility='family' ORDER BY p.placed DESC,p.rowid DESC""",
+            (family,),
+        )
+    ]
+
+
 @router.get("/meadow")
 def meadow(actor=Depends(who)):
     with connect() as db:
-        return [
-            dict(r)
-            for r in db.execute(
-                """SELECT m.id,m.story_id,m.name,s.note FROM meadow p
-            JOIN media m ON m.id=p.media_id JOIN stories s ON s.id=m.story_id
-            WHERE s.family_id=? AND s.visibility='family' ORDER BY p.placed DESC,p.rowid DESC""",
-                (actor["family_id"],),
-            )
-        ]
+        return family_meadow(db, actor["family_id"])
+
+
+@router.get("/scene")
+def scene(actor=Depends(current_session)):
+    if not actor:
+        return {"member": None, "assets": [], "meadow": []}
+    with connect() as db:
+        db.execute("BEGIN")
+        return {
+            "member": actor,
+            "assets": family_assets(db, actor["family_id"]),
+            "meadow": family_meadow(db, actor["family_id"]),
+        }
 
 
 @router.put("/meadow/{media_id}")

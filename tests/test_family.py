@@ -169,3 +169,33 @@ class FamilyFlow(unittest.TestCase):
             },
         )
         self.assertEqual(result.status_code, 400)
+
+    def test_scene_updates_only_when_a_story_is_shared_with_that_family(self):
+        obj = self.a.post(
+            "/api/assets",
+            data={"name": "风车"},
+            files={"photo": ("piece.png", self.picture, "image/png")},
+        ).json()["id"]
+        story = self.record("private", "scene-private", extra={"asset_id": obj}).json()[
+            "id"
+        ]
+        self.assertIsNone(self.b.get("/api/scene").json()["assets"][0]["latest_story"])
+        edit = {
+            "asset_id": obj,
+            "occurred": "2026-12-02",
+            "visibility": "family",
+            "note": "周末",
+        }
+        self.a.patch("/api/stories/" + story, json=edit).raise_for_status()
+        photo = self.b.get("/api/stories/" + story).json()["media"][0]["id"]
+        self.a.put("/api/meadow/" + photo).raise_for_status()
+        scene = self.b.get("/api/scene").json()
+        self.assertEqual(scene["assets"][0]["latest_story"], story)
+        self.assertEqual(scene["meadow"][0]["id"], photo)
+        self.assertEqual(self.other.get("/api/scene").json()["assets"], [])
+        self.a.patch(
+            "/api/stories/" + story, json={**edit, "visibility": "private"}
+        ).raise_for_status()
+        after = self.b.get("/api/scene").json()
+        self.assertIsNone(after["assets"][0]["latest_story"])
+        self.assertEqual(after["meadow"], [])

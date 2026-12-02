@@ -266,7 +266,11 @@ export async function createWorld(events) {
     syncPictures(pins);
     const a = assets.find((a) => a.ride),
       model = a?.media.find((m) => m.kind === "model");
-    if (model?.id === carId && (car || !model)) return;
+    const title = a?.unseen ? a.name + " · 看新故事" : a?.name;
+    if (model?.id === carId && (car || !model)) {
+      if (carMarker) carMarker.b.textContent = title;
+      return;
+    }
     if (carMarker) {
       carMarker.b.remove();
       markers.splice(markers.indexOf(carMarker), 1);
@@ -292,7 +296,7 @@ export async function createWorld(events) {
       parkCar();
       carMarker = label(
         "car",
-        a.name,
+        title,
         new T.Vector3(park.x, ground(park.x, park.z) + 2.4, park.z),
         events.object,
       );
@@ -330,7 +334,8 @@ export async function createWorld(events) {
       marker.b.hidden =
         !on ||
         (mounted && marker.kind === "car") ||
-        (!flying && (marker.kind === "meadow" || marker.kind === "car"));
+        (!flying &&
+          ((marker.kind === "meadow" && !pictureKey) || marker.kind === "car"));
       if (on) {
         marker.b.style.left = (projection.x + 1) * 50 + "%";
         marker.b.style.top = (1 - projection.y) * 50 + "%";
@@ -449,6 +454,16 @@ export async function createWorld(events) {
     flight.heading = 0;
     flight.speed = 0;
     homeView = false;
+    if (!flying) {
+      const floor = ground(site.x, site.z);
+      if (kind === "workshop") {
+        camera.position.set(site.x - 5, floor + 6.8, site.z + 13);
+      } else {
+        camera.position.set(site.x + 7, floor + 6.5, site.z + 17);
+      }
+      camera.lookAt(site.x + 2.5, floor + 3.5, site.z);
+      draw();
+    }
   }
   function fly(on) {
     flying = on;
@@ -497,6 +512,7 @@ export async function createWorld(events) {
     fly,
     setActive(on) {
       running = on;
+      if (on && !flying) overview();
       keys.clear();
       touchKeys.clear();
     },

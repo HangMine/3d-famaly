@@ -157,6 +157,8 @@ class Batch:
                 raise ValueError("missing frame")
             thumb.write_bytes(poster)
             mime = "video/webm" if "webm" in container else "video/mp4"
+            if header[8:12] == b"qt  ":
+                mime = "video/quicktime"
             if codec not in ("h264", "vp8", "vp9", "av1") or name.lower().endswith(
                 ".mov"
             ):
